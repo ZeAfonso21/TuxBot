@@ -79,10 +79,17 @@ def configure_multi_application(config):
 
 def multi_application_task(config):
     """Describe the shared-host targets and the exact non-compensating score."""
-    lines = [
-        f"CONCURRENT WORKLOADS: Tune one shared OS configuration for {len(config.workloads)} workloads.",
-        "All workloads run concurrently; a knob change may help one and hurt another.",
-    ]
+    count = len(config.workloads)
+    if count > 1:
+        lines = [
+            f"CONCURRENT WORKLOADS: Tune one shared OS configuration for {count} workloads.",
+            "All workloads run concurrently; a knob change may help one and hurt another.",
+        ]
+    else:
+        lines = [
+            "SINGLE WORKLOAD: Tune OS parameters for 1 workload.",
+            "Optimize this workload alone; do not constrain it for absent workloads.",
+        ]
     for spec in config.workloads:
         metric, direction, unit = TARGETS[spec["benchmark"]]
         lines.append(f'- {spec["name"]} ({spec["benchmark"]}): {direction.upper()} '
@@ -90,8 +97,21 @@ def multi_application_task(config):
     lines.extend([
         "Each target has a fixed baseline from window 0, measured with all workloads running before tuning.",
         "For throughput, normalized = current / baseline. For latency, normalized = baseline / current.",
-        "MAXIMIZE balanced_score = MINIMUM of all workload normalized values (baseline score = 1).",
-        "A score > 1 means every target improved; gains in one workload cannot compensate for a regression in another.",
-        "Compare each raw target and normalized value in the history. Explain cross-workload trade-offs and prioritize the weakest normalized target.",
     ])
+    if count > 1:
+        lines.extend([
+            "MAXIMIZE balanced_score = MINIMUM of all workload normalized values (baseline score = 1).",
+            "A score > 1 means every target improved; gains in one workload cannot compensate for a regression in another.",
+            "Compare each raw target and normalized value in the history; prioritize the weakest normalized target.",
+        ])
+        if not getattr(config, 'llm_minimal_prompt_mode', False):
+            lines.append(
+                "In justification, when applicable, identify a parameter/value considered but rejected because it "
+                "could benefit one running workload while harming another. Name the affected workloads and "
+                "distinguish measured evidence from a prediction. Do not invent a trade-off when none is evident."
+            )
+    else:
+        lines.append("MAXIMIZE balanced_score = this workload's normalized value (baseline score = 1).")
+    if {'min_perf_pct', 'max_perf_pct'} <= config.parameter_ranges.keys():
+        lines.append("Parameter constraint: min_perf_pct must be <= max_perf_pct.")
     return "\n".join(lines)

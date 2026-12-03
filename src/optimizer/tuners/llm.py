@@ -2451,7 +2451,13 @@ Valid parameter ranges:
             if not self._use_minimal_prompt_mode():
                 properties["justification"] = {
                     "type": "string",
-                    "description": "Brief 1-2 sentence justification explaining the reasoning behind the parameter changes"
+                    "description": (
+                        "Brief justification. When applicable, name a considered parameter/value rejected "
+                        "because it might hurt another running workload, distinguishing prediction from evidence. "
+                        "Do not invent a trade-off."
+                        if len(getattr(self.config, 'workloads', [])) > 1
+                        else "Brief 1-2 sentence justification explaining the reasoning behind the parameter changes"
+                    )
                 }
                 property_order.append("justification")
             

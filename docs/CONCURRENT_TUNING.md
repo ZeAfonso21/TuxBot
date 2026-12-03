@@ -19,6 +19,12 @@ OS writes and system counters need the same permissions as existing TuxBot runs.
 are not supported on every CPU/driver. This feature does not implement kernel
 capability discovery or make global OS writes safe for unrelated applications.
 
+For the eight-knob experiment with the governor held fixed, see
+`config/concurrent_cpu_silo_8knobs.json` and [the bart protocol and results](BART_KNOBS.md).
+Its percentage ranges are hardware-adapted (45–100), not the paper's original
+0–100. The validated remote protocol adds full-state restoration and readback
+auditing beyond the normal entry point's cleanup.
+
 The `benchmark` field is `multi`; `workloads` contains objects with:
 
 - `name`: unique identifier starting with a letter, containing letters/digits/`_`/`-`.
@@ -139,7 +145,12 @@ additional-metric lists, including when per-agent lists were configured. They
 appear in current measurements and history using namespaced keys such as
 `cpu.throughput`, `cpu.normalized`, `silo.latency_p99`, and `silo.normalized`.
 Minimal-prompt mode also receives the workload task section. The structured
-response format is unchanged: one set of knob updates plus reasoning.
+response format is unchanged: one set of knob updates plus reasoning. Count, names,
+and targets are generated from the selected workload list; a single child receives
+a SINGLE WORKLOAD task and only its own target. For multiple workloads, the
+existing justification is asked to identify any considered parameter/value rejected
+due to predicted harm to another workload, distinguish prediction from evidence,
+and avoid inventing a trade-off. See [the solo comparison](INDIVIDUAL_TUNING.md).
 The example uses `gemini-3-flash-preview` and `gemini-3.1-flash-lite-preview`;
 the older `gemini-2.5-flash-lite` endpoint returned HTTP 404 for the test key.
 The artifact's frozen default models remain unchanged.

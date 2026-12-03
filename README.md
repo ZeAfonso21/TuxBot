@@ -8,6 +8,8 @@ Operating Systems Principles (SOSP ’26).
 
 See [Concurrent CPU/Silo tuning](docs/CONCURRENT_TUNING.md) for the new
 `BenchmarkManager`, example configuration, normalized objective, and prompt format.
+See [solo-vs-joint experiments](docs/INDIVIDUAL_TUNING.md) for reproducible runners,
+workload selection, and the small-budget comparison results.
 This extension is separate from the original artifact evaluation workflows below.
 
 ## Artifact Available (< 5 minutes)

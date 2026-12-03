@@ -1719,6 +1719,28 @@ class ParameterManager:
         return bound_count
 
 
+_PERF_PERCENT_DEFAULT_SNAPSHOT: Optional[Dict[str, int]] = None
+
+
+def get_perf_percentage_defaults() -> Dict[str, int]:
+    """Snapshot live Intel performance limits once for initialization and later resets."""
+    global _PERF_PERCENT_DEFAULT_SNAPSHOT
+    if _PERF_PERCENT_DEFAULT_SNAPSHOT is None:
+        values = {"min_perf_pct": 0, "max_perf_pct": 100}
+        for name in values:
+            path = f"/sys/devices/system/cpu/intel_pstate/{name}"
+            try:
+                with open(path) as source:
+                    values[name] = int(source.read().strip())
+            except FileNotFoundError:
+                # Preserve legacy defaults on hosts without this driver interface.
+                continue
+        if not 0 <= values["min_perf_pct"] <= values["max_perf_pct"] <= 100:
+            raise ValueError(f"Invalid live Intel performance limits: {values}")
+        _PERF_PERCENT_DEFAULT_SNAPSHOT = values
+    return dict(_PERF_PERCENT_DEFAULT_SNAPSHOT)
+
+
 def get_default_parameters() -> Dict[str, Union[int, str, bool]]:
     """Get default Linux kernel parameter values.
     
@@ -1753,6 +1775,8 @@ def get_default_parameters() -> Dict[str, Union[int, str, bool]]:
         "netdev_budget_usecs": 8000,  # microseconds
     }
     
+    # Keep the pre-tuning percentage limits, not values changed by previous trials.
+    defaults.update(get_perf_percentage_defaults())
     # Merge live system defaults for new parameters (do not hardcode these).
     defaults.update(get_system_defaults_for_new_parameters())
     return defaults

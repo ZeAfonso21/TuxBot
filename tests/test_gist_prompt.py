@@ -71,6 +71,33 @@ class TestGistPrompt(unittest.TestCase):
                 formatted = tuner._format_additional_metrics(metrics)
                 self.assertIn("cpu.throughput", formatted)
                 self.assertIn("silo.latency_p99", formatted)
+                if not minimal:
+                    self.assertIn("Do not invent a trade-off", prompt)
+                    schema = tuner._build_response_schema()
+                    self.assertIn("rejected", schema['properties']['justification']['description'])
+
+    def test_single_workload_prompt_does_not_invent_a_second_target(self):
+        from optimizer.benchmarks.multi_application import configure_multi_application
+
+        for name, kind, metric, absent in (
+            ('database', 'silo', 'latency_p99', 'cpu.throughput'),
+            ('compute', 'sysbench_cpu', 'throughput', 'silo.latency_p99'),
+        ):
+            config = SimpleConfig(benchmark='multi', window_duration=5,
+                                  workloads=[{'name': name, 'benchmark': kind}])
+            config.llm_model_name = 'dummy-model'
+            config.llm_secondary_model = 'dummy-model'
+            configure_multi_application(config)
+            for agent in ('quick', 'reasoning'):
+                tuner = LLMTuner(config, agent_type=agent)
+                prompt = tuner._create_base_prompt()
+                self.assertIn('SINGLE WORKLOAD', prompt)
+                self.assertIn(f'{name}.{metric}', prompt)
+                self.assertNotIn(absent, prompt)
+                self.assertNotIn('CONCURRENT WORKLOADS', prompt)
+                self.assertNotIn('Do not invent a trade-off', prompt)
+                description = tuner._build_response_schema()['properties']['justification']['description']
+                self.assertNotIn('another running workload', description)
 
     def test_gist_prompt_structure(self):
         config = SimpleConfig()

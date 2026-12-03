@@ -87,6 +87,7 @@ plots*
 # Config files
 config/*.json
 !config/concurrent_cpu_silo.json
+!config/concurrent_cpu_silo_8knobs.json
 
 # IDE files
 .cursor/

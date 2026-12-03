@@ -88,6 +88,20 @@ def measurements(cpu=100, latency=10):
     }
 
 
+def test_eight_knob_config_only_adapts_percentage_ranges_to_bart():
+    root = Path(__file__).resolve().parents[1]
+    config = json.loads((root / 'config/concurrent_cpu_silo_8knobs.json').read_text())
+    for workload in ('sysbench_cpu_tput', 'silo_hi_p99'):
+        original = json.loads((root / f'reproduction/configs/common/{workload}/sematune_app.json').read_text())
+        expected = dict(original['parameter_ranges'])
+        expected.update(min_perf_pct=[45, 100], max_perf_pct=[45, 100])
+        assert config['parameter_ranges'] == expected
+        assert set(config['parameters_to_tune']) == set(original['parameters_to_tune'])
+    assert len(config['parameters_to_tune']) == 8
+    assert config['fixed_parameters'] == {'scaling_governor': 'performance'}
+    assert 'scaling_governor' not in config['parameter_ranges']
+
+
 def test_configuration_targets_and_round_trip(config):
     configure_multi_application(config)
     configure_multi_application(config)
@@ -124,6 +138,33 @@ def test_children_have_isolated_paths_and_no_system_collection(manager, config):
     assert manager.benchmarks["cpu"].config.sysbench_threads == 2
     assert manager.benchmarks["db"].config.tailbench_app == "silo"
     assert config.sysbench_threads == 16
+
+
+@pytest.mark.parametrize('kind', ['sysbench_cpu', 'silo'])
+def test_manager_accepts_one_workload_without_a_second_target(config, monkeypatch, kind):
+    from optimizer.benchmarks import sysbench_cpu_continuous, tailbench
+    config.workloads = [spec for spec in config.workloads if spec['benchmark'] == kind]
+    FakeBenchmark.barrier = threading.Barrier(1)
+    FakeBenchmark.failed_start = None
+    FakeBenchmark.failed_cleanup = None
+    monkeypatch.setattr(sysbench_cpu_continuous, 'SysbenchCPUContinuousBenchmark', FakeBenchmark)
+    monkeypatch.setattr(tailbench, 'TailbenchBenchmark', FakeBenchmark)
+    manager = BenchmarkManager(config)
+    try:
+        assert manager.pre_execute()
+        assert len(manager.benchmarks) == 1
+        name = config.workloads[0]['name']
+        metrics = measurements()[name]
+        baseline = manager._combine_metrics({name: metrics}, 0, 5)
+        assert baseline.get_metric('balanced_score') == 1
+        if kind == 'sysbench_cpu':
+            metrics.throughput *= 1.2
+        else:
+            metrics.extra_metrics['latency_p99'] /= 1.2
+        updated = manager._combine_metrics({name: metrics}, 5, 10)
+        assert updated.get_metric('balanced_score') == pytest.approx(1.2)
+    finally:
+        manager.cleanup()
 
 
 def test_score_normalization_and_noncompensation(manager):

@@ -1,0 +1,54 @@
+{
+  "benchmark": "multi",
+  "workloads": [
+    {
+      "name": "cpu",
+      "benchmark": "sysbench_cpu",
+      "options": {
+        "sysbench_threads": 2,
+        "sysbench_cpu_max_prime": 20000
+      }
+    },
+    {
+      "name": "silo",
+      "benchmark": "silo",
+      "options": {
+        "tailbench_qps": 1000,
+        "tailbench_threads": 2,
+        "tailbench_warmupreqs": 1000,
+        "tailbench_metrics_interval_sec": 1
+      }
+    }
+  ],
+  "tuner_type": "llm",
+  "llm_actor_model": "gemini-3-flash-preview",
+  "llm_speculator_model": "gemini-3.1-flash-lite-preview",
+  "parameter_ranges": {
+    "cstate_max": ["POLL", "C6", "C3", "C1E", "C1"],
+    "latency_ns": [100000, 100000000],
+    "max_perf_pct": [45, 100],
+    "migration_cost_ns": [100000, 100000000],
+    "min_granularity_ns": [100000, 100000000],
+    "min_perf_pct": [45, 100],
+    "napi_busy_poll": [0, 1000],
+    "wakeup_granularity_ns": [100000, 100000000]
+  },
+  "parameters_to_tune": [
+    "min_granularity_ns",
+    "latency_ns",
+    "cstate_max",
+    "napi_busy_poll",
+    "wakeup_granularity_ns",
+    "migration_cost_ns",
+    "max_perf_pct",
+    "min_perf_pct"
+  ],
+  "fixed_parameters": {
+    "scaling_governor": "performance"
+  },
+  "window_duration": 5,
+  "max_iterations": 10,
+  "post_tuning_windows": 5,
+  "tuning_mode": "outside-of-window",
+  "results_dir": "results/concurrent_cpu_silo_8knobs"
+}
