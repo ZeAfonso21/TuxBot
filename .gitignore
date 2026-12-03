@@ -85,6 +85,7 @@ htmlcov/
 plots*
 
 # Config files
+/GEMINI_API_KEY
 config/*.json
 !config/concurrent_cpu_silo.json
 !config/concurrent_cpu_silo_8knobs.json
