@@ -70,7 +70,9 @@ Report end timestamps are assigned to `(window_start, window_end]`. CPU timestam
 are estimated from process launch plus sysbench's elapsed report time. Silo uses
 its interval CSV timestamps (file mtime if absent). Managed Silo does not use the
 legacy overlapping one-second lookahead or estimated-ROI log fallback. It
-requires the instrumented interval CSV output.
+requires the instrumented interval CSV output. The pinned harness ignores
+`TBENCH_OUTPUT_DIR`, so managed Silo runs in its isolated metrics directory using
+an absolute executable path; this keeps its actual CSV output isolated too.
 
 These are aligned **reporting** windows, not exact per-request attribution:
 intervals can straddle boundaries, process-launch and sysbench timer origins can
@@ -107,7 +109,9 @@ end-to-end p99 in the window**, not p99 over all requests in the window.
 The existing dual loop compares each score with `best_reward`, snapshots the
 associated `current_parameters` into `best_parameters`, sends the best value as
 agent context, and saves it in history/results. It does not automatically apply
-the stored best settings at each window. In-window measurements may span several
+the stored best settings at each window. Outside-of-window history and best-result
+tracking use the knobs captured before measurement, not updates applied after it.
+In-window measurements may span several
 configurations, so their recorded end-of-window knobs are not a clean causal
 attribution. Use outside-of-window mode for simpler initial comparisons.
 
@@ -136,6 +140,9 @@ appear in current measurements and history using namespaced keys such as
 `cpu.throughput`, `cpu.normalized`, `silo.latency_p99`, and `silo.normalized`.
 Minimal-prompt mode also receives the workload task section. The structured
 response format is unchanged: one set of knob updates plus reasoning.
+The example uses `gemini-3-flash-preview` and `gemini-3.1-flash-lite-preview`;
+the older `gemini-2.5-flash-lite` endpoint returned HTTP 404 for the test key.
+The artifact's frozen default models remain unchanged.
 
 ## Results
 
@@ -151,8 +158,26 @@ Under `results_dir`:
 Use a new results directory for each experiment; JSONL streams append. Existing
 single-application plotting scripts are not automatically multi-application-aware.
 
+### Remote smoke validation
+
+Validated on `bart` with real sysbench CPU, a rebuilt pinned TailBench Silo,
+shared socket CPU/perf collection, and Gemini responses from both agents:
+
+- 45 targeted unit/regression tests passed on the remote host.
+- Metrics-only test: two five-second windows, unchanged workload PIDs.
+- Dual-loop test: baseline, two tuning windows, and one frozen window; two
+  applied responses from each agent. This short run validates integration, not
+  tuning quality or statistical significance.
+- Workload cleanup and restoration of every original CPU governor were verified.
+- Detailed results: `/work_dir/dual_smoke_c3vpnxud/` on `bart`.
+- Remote runners: `/work_dir/metrics_smoke.py`, `/work_dir/dual_loop_smoke.py`.
+  They use `/work_dir/venv` and `/work_dir/bin/perf`; the dual-loop runner reads
+  the protected key file without logging its contents and restores governors in
+  a `finally` block. Neither runner is needed for normal use of BenchmarkManager.
+
 Unit tests (no benchmarks, root, or model calls):
 
 ```bash
-PYTHONPATH=src pytest -q tests/test_benchmark_manager.py tests/test_perf_collection.py
+PYTHONPATH=src pytest -q tests/test_benchmark_manager.py tests/test_perf_collection.py \
+  tests/test_gist_prompt.py tests/test_dual_loop_measurement_attribution.py
 ```

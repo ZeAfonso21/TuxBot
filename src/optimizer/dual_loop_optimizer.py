@@ -350,6 +350,9 @@ class SimpleDualLoopOptimizer:
                         else:
                             self._maybe_start_reasoning_tuner_request(iteration)
                 
+                # Outside-of-window responses apply after measurement, not to the window just observed.
+                window_parameters = self.current_parameters.copy()
+
                 # 2. Execute Window & Monitor for responses
                 if tuning_active and self.config.tuning_mode == "in-window":
                     # In-window mode: apply parameters as they arrive during window
@@ -375,6 +378,12 @@ class SimpleDualLoopOptimizer:
                     logger.warning(f"No metrics from iteration {iteration}")
                     continue
                 
+                measured_parameters = (
+                    self.current_parameters.copy()
+                    if tuning_active and self.config.tuning_mode == "in-window"
+                    else window_parameters
+                )
+
                 # 3. Process Results
                 reward = metrics.get_metric(self.config.optimization_metric)
                 if reward is not None:
@@ -390,7 +399,7 @@ class SimpleDualLoopOptimizer:
                 )
                 if is_better:
                     self.best_reward = reward
-                    self.best_parameters = self.current_parameters.copy()
+                    self.best_parameters = measured_parameters.copy()
                     logger.info(f"New best parameters: {self.best_parameters} with reward {self.best_reward:.4f}")
                 
                 # 4. Add to History
@@ -401,7 +410,7 @@ class SimpleDualLoopOptimizer:
                 history_entry = {
                     "iteration": iteration,
                     "timestamp": time.time(),
-                    "parameters": self.current_parameters.copy(),
+                    "parameters": measured_parameters.copy(),
                     "metrics": {
                         "throughput": metrics.throughput,
                         "goodput": metrics.goodput,
