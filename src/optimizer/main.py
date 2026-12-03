@@ -117,6 +117,11 @@ def create_benchmark(config: SimpleConfig):
         Benchmark instance
     """
     benchmark_name = config.benchmark
+    if benchmark_name == "multi":
+        from optimizer.benchmarks.benchmark_manager import BenchmarkManager
+        return BenchmarkManager(config)
+    if getattr(config, "workloads", None):
+        raise ValueError('workloads requires benchmark="multi"')
     
     # Get benchmark info from registry
     try:

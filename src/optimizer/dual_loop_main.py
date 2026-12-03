@@ -110,6 +110,11 @@ def setup_signal_handlers():
 def create_benchmark(config: SimpleConfig):
     """Create benchmark instance based on config."""
     benchmark_name = config.benchmark
+    if benchmark_name == "multi":
+        from optimizer.benchmarks.benchmark_manager import BenchmarkManager
+        return BenchmarkManager(config)
+    if getattr(config, "workloads", None):
+        raise ValueError('workloads requires benchmark="multi"')
     
     try:
         BenchmarkType.from_string(benchmark_name)

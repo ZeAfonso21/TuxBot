@@ -175,9 +175,11 @@ class TailbenchBenchmark(BenchmarkInterface):
         self.app_config = TAILBENCH_APPS[self.app_name]
         
         # Override defaults with config values
-        self.qps = getattr(config, 'tailbench_qps', self.app_config.default_qps)
-        self.threads = getattr(config, 'tailbench_threads', self.app_config.default_threads)
-        self.warmupreqs = getattr(config, 'tailbench_warmupreqs', self.app_config.default_warmupreqs)
+        self.qps = getattr(config, 'tailbench_qps', None) or self.app_config.default_qps
+        self.threads = getattr(config, 'tailbench_threads', None) or self.app_config.default_threads
+        self.warmupreqs = getattr(config, 'tailbench_warmupreqs', None)
+        if self.warmupreqs is None:
+            self.warmupreqs = self.app_config.default_warmupreqs
         self.maxreqs = getattr(config, 'tailbench_maxreqs', 1000000000)  # Very high for continuous run
         self.minsleepns = getattr(config, 'tailbench_minsleepns', 10000)
         self.metrics_interval_sec = getattr(config, 'tailbench_metrics_interval_sec', 1)  # 1 second intervals
@@ -320,7 +322,10 @@ class TailbenchBenchmark(BenchmarkInterface):
     
     def _build_command(self) -> List[str]:
         """Build the command to run the benchmark."""
-        cmd = [f"./{self.app_config.binary_name}"]
+        binary = f"./{self.app_config.binary_name}"
+        if self.app_name == "silo" and getattr(self, 'managed_by_benchmark_manager', False):
+            binary = os.path.join(self.workdir, self.app_config.binary_name)
+        cmd = [binary]
         
         args = self.app_config.args
         i = 0
@@ -497,12 +502,15 @@ class TailbenchBenchmark(BenchmarkInterface):
             
             self.benchmark_process = subprocess.Popen(
                 stdbuf_cmd,
-                cwd=self.workdir,
+                # The pinned harness ignores TBENCH_OUTPUT_DIR and writes CSVs in cwd.
+                cwd=self.metrics_dir if self.app_name == "silo" and getattr(
+                    self, 'managed_by_benchmark_manager', False
+                ) else self.workdir,
                 env=env,
                 stdout=self.log_file,
                 stderr=subprocess.STDOUT,  # Redirect stderr to stdout (log file)
                 text=True,
-                preexec_fn=os.setsid  # Create new process group for clean termination
+                start_new_session=True  # Safe when BenchmarkManager launches from threads.
             )
             
             # Wait a bit to ensure it starts successfully
@@ -564,6 +572,8 @@ class TailbenchBenchmark(BenchmarkInterface):
                 if 'timestamp' in row:
                     try:
                         timestamp = date_parser.parse(row['timestamp'])
+                        if timestamp.tzinfo is not None:
+                            timestamp = timestamp.astimezone().replace(tzinfo=None)
                     except Exception as e:
                         logger.debug(f"Failed to parse timestamp '{row['timestamp']}': {e}")
                 
@@ -687,7 +697,10 @@ class TailbenchBenchmark(BenchmarkInterface):
                         continue
             
             # Check if file falls in window
-            if file_dt and start_dt <= file_dt <= end_dt:
+            in_window = file_dt and start_dt <= file_dt <= end_dt
+            if self.measurement_window is not None:
+                in_window = file_dt and start_dt < file_dt <= end_dt
+            if in_window:
                 if metrics is None:
                      # We had it cached, so we need to read the content now
                      metrics = self._read_interval_metrics_file(csv_file)
@@ -799,8 +812,8 @@ class TailbenchBenchmark(BenchmarkInterface):
         
         # Record start time for window alignment
         # We use datetime for comparison with parsed log timestamps
-        window_start_dt = datetime.datetime.now()
-        window_start_time = time.time()
+        window_start_time = self.measurement_window[0] if self.measurement_window else time.time()
+        window_start_dt = datetime.datetime.fromtimestamp(window_start_time)
         
         logger.info(f"Window {window_number} started at {window_start_dt}")
         
@@ -811,10 +824,11 @@ class TailbenchBenchmark(BenchmarkInterface):
         perf_info = self.collect_perf_metrics(window_number, duration)
         
         # Wait for the window duration while metrics collect in background
-        time.sleep(duration)
+        deadline = self.measurement_window[2] if self.measurement_window else time.monotonic() + duration
+        time.sleep(max(0, deadline - time.monotonic()))
         
-        window_end_time = time.time()
-        window_end_dt = datetime.datetime.now()
+        window_end_time = self.measurement_window[1] if self.measurement_window else time.time()
+        window_end_dt = datetime.datetime.fromtimestamp(window_end_time)
         logger.info(f"Window {window_number} ended at {window_end_dt}")
         
         # Finalize perf collection (wait for process and parse output)
@@ -824,10 +838,12 @@ class TailbenchBenchmark(BenchmarkInterface):
         # We add a small buffer to end_dt to account for file writing latency
         metrics_list = self._collect_metrics_in_window(
             window_start_dt, 
-            window_end_dt + datetime.timedelta(seconds=1)
+            window_end_dt if self.measurement_window else window_end_dt + datetime.timedelta(seconds=1)
         )
+        if self.measurement_window and not metrics_list:
+            raise RuntimeError(f"No fresh Silo interval CSV metrics in window {window_number}")
         
-        # Fallback: if no CSV files found, parse the benchmark log file for interval stats
+        # The legacy log fallback estimates ROI timing; managed windows require timestamped CSVs.
         if not metrics_list:
             logger.info("No CSV metrics files found, falling back to log file parsing")
             all_intervals = self._parse_log_for_intervals()
@@ -866,6 +882,8 @@ class TailbenchBenchmark(BenchmarkInterface):
                 "request_count": aggregated.get("count", 0.0),
                 "intervals_aggregated": aggregated.get("intervals_aggregated", 0),
                 "app_name": self.app_name,
+                "window_start_time": window_start_time,
+                "window_end_time": window_end_time,
                 "latency_p50": aggregated.get("sojourn_p50_ms", 0.0),
                 "latency_p99": aggregated.get("sojourn_p99_ms", 0.0),
                 "latency_max": aggregated.get("sojourn_max_ms", 0.0),
@@ -975,7 +993,7 @@ class TailbenchBenchmark(BenchmarkInterface):
                     text=True,
                     timeout=5
                 )
-                if result.returncode == 0:
+                if result.returncode == 0 and not getattr(self, 'managed_by_benchmark_manager', False):
                     my_pid = os.getpid()
                     leftover_pids = [
                         int(pid.strip()) for pid in result.stdout.strip().split('\n')

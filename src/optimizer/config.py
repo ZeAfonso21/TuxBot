@@ -25,7 +25,8 @@ class SimpleConfig:
     """Simplified configuration for OS parameter tuning."""
     
     # Benchmark selection
-    benchmark: str = "sysbench_oltp"  # See benchmark_registry.py for all available benchmarks
+    benchmark: str = "sysbench_oltp"  # Use "multi" with workloads for concurrent tuning.
+    workloads: List[Dict[str, Any]] = field(default_factory=list)
     
     # CPU pinning (taskset)
     pin_to_cores: Optional[str] = None  # e.g., "0,1,2,3" or "0-7" or None for all cores
@@ -501,16 +502,21 @@ class SimpleConfig:
         Returns:
             True if valid, raises ValueError if invalid
         """
-        # Validate benchmark using registry
-        try:
-            from .benchmarks.benchmark_registry import BenchmarkType
-            BenchmarkType.from_string(self.benchmark)
-        except (ImportError, ValueError) as e:
-            available = BenchmarkType.list_all() if 'BenchmarkType' in locals() else ["sysbench_oltp", "tpcc"]
-            raise ValueError(
-                f"Invalid benchmark: {self.benchmark}. "
-                f"Available benchmarks: {available}"
-            ) from e
+        if self.benchmark == "multi":
+            from .benchmarks.multi_application import validate_workloads
+            validate_workloads(self)
+        else:
+            if self.workloads:
+                raise ValueError('workloads requires benchmark="multi"')
+            try:
+                from .benchmarks.benchmark_registry import BenchmarkType
+                BenchmarkType.from_string(self.benchmark)
+            except (ImportError, ValueError) as e:
+                available = BenchmarkType.list_all() if 'BenchmarkType' in locals() else ["sysbench_oltp", "tpcc"]
+                raise ValueError(
+                    f"Invalid benchmark: {self.benchmark}. "
+                    f"Available benchmarks: {available} (or multi)"
+                ) from e
         
         if self.tuner_type not in ["fixed", "llm", "qlearning", "bayesian", "dqn", "mlos"]:
             raise ValueError(f"Invalid tuner_type: {self.tuner_type}. Must be one of: 'fixed', 'llm', 'qlearning', 'bayesian', 'dqn', 'mlos'")

@@ -4,6 +4,12 @@ This artifact accompanies **“TuxBot: Semantic-Aware Online OS Tuning with
 Large Language Models,”** (formerly known as SemaTune), accepted at the ACM SIGOPS 32nd Symposium on
 Operating Systems Principles (SOSP ’26).
 
+## Concurrent tuning extension
+
+See [Concurrent CPU/Silo tuning](docs/CONCURRENT_TUNING.md) for the new
+`BenchmarkManager`, example configuration, normalized objective, and prompt format.
+This extension is separate from the original artifact evaluation workflows below.
+
 ## Artifact Available (< 5 minutes)
 
 ### TL;DR for Artifact Reviewers

@@ -44,6 +44,34 @@ class TestGistPrompt(unittest.TestCase):
             return_value=True, side_effect=True
         )
 
+    def test_multi_application_prompt_and_metrics(self):
+        from optimizer.benchmarks.multi_application import configure_multi_application
+
+        config = SimpleConfig(benchmark="multi", window_duration=5, workloads=[
+            {"name": "cpu", "benchmark": "sysbench_cpu"},
+            {"name": "silo", "benchmark": "silo"},
+        ])
+        config.llm_model_name = "dummy-model"
+        config.llm_secondary_model = "dummy-model"
+        configure_multi_application(config)
+        for agent in ("quick", "reasoning"):
+            for minimal in (False, True):
+                config.llm_minimal_prompt_mode = minimal
+                tuner = LLMTuner(config, agent_type=agent)
+                prompt = tuner._create_base_prompt()
+                self.assertIn("for 2 workloads", prompt)
+                self.assertIn("MAXIMIZE cpu.throughput", prompt)
+                self.assertIn("MINIMIZE silo.latency_p99", prompt)
+                self.assertIn("MINIMUM", prompt)
+                metrics = BenchmarkMetrics(extra_metrics={
+                    "cpu.throughput": 200, "cpu.normalized": 1.2,
+                    "silo.latency_p99": 3, "silo.normalized": 1.5,
+                    "balanced_score": 1.2,
+                })
+                formatted = tuner._format_additional_metrics(metrics)
+                self.assertIn("cpu.throughput", formatted)
+                self.assertIn("silo.latency_p99", formatted)
+
     def test_gist_prompt_structure(self):
         config = SimpleConfig()
         config.llm_model_name = "dummy-model"

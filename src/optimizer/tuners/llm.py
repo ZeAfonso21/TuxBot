@@ -620,6 +620,11 @@ class LLMTuner(TunerInterface):
     def _create_base_prompt(self) -> str:
         """Create the base system prompt."""
         
+        workload_task = ""
+        if getattr(self.config, "workloads", None):
+            from ..benchmarks.multi_application import multi_application_task
+            workload_task = multi_application_task(self.config) + "\n"
+
         # Check if we should include parameter descriptions
         include_descriptions = getattr(self.config, 'include_param_descriptions', True)
         
@@ -662,7 +667,8 @@ class LLMTuner(TunerInterface):
 
         if self._use_minimal_prompt_mode():
             return (
-                f"Goal: {self.config.optimization_goal.lower()} {self._task_metric_reference()} "
+                workload_task
+                + f"Goal: {self.config.optimization_goal.lower()} {self._task_metric_reference()} "
                 "by adjusting these parameters within their ranges.\n"
                 f"Parameters:\n{self._format_prompt_parameter_ranges(include_descriptions=False)}\n"
                 "Reply with JSON only."
@@ -740,6 +746,8 @@ OPTIMIZATION STRATEGY:
         else:
             task = f"TASK: Optimize OS parameters to {optimization_goal} {optimization_metric}."
         
+        if workload_task:
+            task += "\n" + workload_task
         # Note about additional metrics
         if self._additional_metrics:
             use_indirect = getattr(self.config, 'use_indirect_optimization', False)

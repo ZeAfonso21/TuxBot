@@ -110,6 +110,10 @@ class BenchmarkInterface(ABC):
             config: Configuration object containing benchmark-specific settings
         """
         self.config = config
+        # A BenchmarkManager collects shared host metrics on behalf of its children.
+        self.collect_system_metrics = True
+        self.measurement_window = None
+        self._system_measurement_thread = None
         
         # Get repo root and resolve results directory relative to it
         self.repo_root = get_repo_root()
@@ -223,6 +227,9 @@ class BenchmarkInterface(ABC):
             - perf_end_time: When perf stat ended
             - perf_output_file: Path to file where perf stat output was saved
         """
+        if not self.collect_system_metrics:
+            return {}
+
         # Perf stat duration: window duration - 2 seconds (1s delay + 1s buffer)
         perf_duration_seconds = max(1, duration - 2)
         perf_timeout_ms = int(perf_duration_seconds * 1000)  # Convert to milliseconds
@@ -300,6 +307,9 @@ sleep 1 &&
             window_number: Current window number
             perf_info: Dictionary returned from collect_perf_metrics containing process handle
         """
+        if not self.collect_system_metrics:
+            return
+
         perf_process = perf_info.get("perf_process")
         perf_output_handle = perf_info.get("perf_output_handle")
         perf_output_file = perf_info.get("perf_output_file")
@@ -592,6 +602,9 @@ sleep 1 &&
             actual_window_start: Window start timestamp
             window_end_time: Window end timestamp
         """
+        if not self.collect_system_metrics:
+            return
+
         # Parse power and CPU metrics from saved file
         power_cpu_metrics = self.parse_system_metrics(window_number)
         if power_cpu_metrics:
@@ -1090,8 +1103,10 @@ sleep 1 &&
         Returns:
             Window start timestamp (absolute time)
         """
-        metrics_file = os.path.join(self.results_dir, f"window_{window_number}_metrics.json")
         window_start_time = time.time()
+        if not self.collect_system_metrics:
+            return window_start_time
+        metrics_file = os.path.join(self.results_dir, f"window_{window_number}_metrics.json")
         
         # Start collection thread (one thread per window)
         thread = threading.Thread(
@@ -1099,6 +1114,7 @@ sleep 1 &&
             args=(window_number, duration, metrics_file, window_start_time),
             daemon=True
         )
+        self._system_measurement_thread = thread
         thread.start()
         
         # Log appropriate collection timing based on window duration

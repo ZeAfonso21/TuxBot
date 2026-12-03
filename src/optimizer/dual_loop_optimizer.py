@@ -937,6 +937,8 @@ class SimpleDualLoopOptimizer:
             return metrics
         except Exception as e:
             logger.error(f"Benchmark error in window {iteration}: {e}")
+            if getattr(self.config, "workloads", None):
+                raise  # Never treat a partial multi-application window as a valid reward.
             return None
     
     def _create_pending_entry(self, iteration: int) -> Dict[str, Any]:

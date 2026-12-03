@@ -1,0 +1,35 @@
+{
+  "benchmark": "multi",
+  "workloads": [
+    {
+      "name": "cpu",
+      "benchmark": "sysbench_cpu",
+      "options": {
+        "sysbench_threads": 2,
+        "sysbench_cpu_max_prime": 20000
+      }
+    },
+    {
+      "name": "silo",
+      "benchmark": "silo",
+      "options": {
+        "tailbench_qps": 1000,
+        "tailbench_threads": 2,
+        "tailbench_warmupreqs": 1000,
+        "tailbench_metrics_interval_sec": 1
+      }
+    }
+  ],
+  "tuner_type": "llm",
+  "llm_actor_model": "gemini-2.5-flash",
+  "llm_speculator_model": "gemini-2.5-flash-lite",
+  "parameter_ranges": {
+    "scaling_governor": ["powersave", "performance"]
+  },
+  "fixed_parameters": {},
+  "window_duration": 5,
+  "max_iterations": 10,
+  "post_tuning_windows": 5,
+  "tuning_mode": "outside-of-window",
+  "results_dir": "results/concurrent_cpu_silo"
+}
